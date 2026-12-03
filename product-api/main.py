@@ -3,6 +3,8 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Depends
 from pydantic import BaseModel, Field
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from common.observability import setup_observability
@@ -57,9 +59,21 @@ def home():
     }
 
 
+@app.get("/health/live")
 @app.get("/health")
-def health():
-    return {"status": "healthy"}
+def health_live():
+    return {"status": "alive"}
+
+
+@app.get("/health/ready")
+def health_ready(db: Session = Depends(get_db)):
+    try:
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        logger.exception("Product database readiness check failed")
+        raise HTTPException(status_code=503, detail="Database unavailable")
+
+    return {"status": "ready", "database": "connected"}
 
 
 @app.get("/products")

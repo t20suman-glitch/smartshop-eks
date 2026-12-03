@@ -75,7 +75,7 @@ function Products() {
       />
 
       <div className="category-filters">
-        {["All", "Electronics", "Fashion", "Accessories"].map((item) => (
+        {["All", ...new Set(products.map((product) => product.category))].map((item) => (
           <button
             key={item}
             className={category === item ? "active-filter" : ""}

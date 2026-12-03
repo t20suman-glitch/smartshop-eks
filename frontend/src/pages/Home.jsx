@@ -1,16 +1,44 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import ProductCard from "../components/ProductCard";
 import { useCart } from "../context/CartContext";
+import api from "../services/api";
 
-const products = [
-  { id: 1, name: "Wireless Headphones", category: "Electronics", price: 2499, rating: 4.8, badge: "Best Seller", image: "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600" },
-  { id: 2, name: "Smart Watch", category: "Electronics", price: 3999, rating: 4.6, badge: "Popular", image: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600" },
-  { id: 3, name: "Classic Sneakers", category: "Fashion", price: 1999, rating: 4.5, badge: "Trending", image: "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600" },
-  { id: 4, name: "Travel Backpack", category: "Accessories", price: 1499, rating: 4.7, badge: "", image: "https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=600" }
-];
+const defaultImage =
+  "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600";
 
 function Home() {
   const { addToCart } = useCart();
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const fetchProducts = async () => {
+      try {
+        const response = await api.get("/products");
+        if (!Array.isArray(response.data)) {
+          throw new Error("Invalid products API response");
+        }
+        setProducts(response.data.slice(0, 4).map((product) => ({
+          ...product,
+          category: product.category || "General",
+          rating: product.rating ?? 0,
+          image: product.image || defaultImage
+        })));
+      } catch (err) {
+        console.error("Failed to fetch featured products:", err);
+        setError(
+          err.response?.data?.detail ||
+          "Unable to load featured products."
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchProducts();
+  }, []);
 
   return (
     <main>
@@ -41,11 +69,19 @@ function Home() {
           <div><span className="section-label">OUR COLLECTION</span><h2>Featured Products</h2></div>
           <Link to="/products">View all →</Link>
         </div>
-        <div className="product-grid">
-          {products.map((product) => (
-            <ProductCard key={product.id} product={product} onAddToCart={addToCart} />
-          ))}
-        </div>
+        {loading ? (
+          <p>Loading products...</p>
+        ) : error ? (
+          <p role="alert">{error}</p>
+        ) : products.length === 0 ? (
+          <p>No products are available yet.</p>
+        ) : (
+          <div className="product-grid">
+            {products.map((product) => (
+              <ProductCard key={product.id} product={product} onAddToCart={addToCart} />
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="offer-banner">

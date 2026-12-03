@@ -1,5 +1,6 @@
 import logging
 import os
+from contextlib import asynccontextmanager
 from decimal import Decimal
 from datetime import datetime, timezone
 
@@ -9,22 +10,29 @@ from fastapi import FastAPI, HTTPException, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from common.observability import setup_observability
-from database import get_db
+from database import Base, engine, get_db
 from models import Order
 from auth import get_current_user
 
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    logger.info("Order database tables initialized")
+    yield
+
 
 # FastAPI application
-app = FastAPI(title="SmartShop Order API")
+app = FastAPI(title="SmartShop Order API", lifespan=lifespan)
 
 
 # OpenTelemetry observability
 setup_observability("order-api", app)
-
-logger = logging.getLogger(__name__)
-
 
 # Microservice URLs
 # Required environment variables: no localhost fallback
@@ -84,7 +92,7 @@ def health_ready(db: Session = Depends(get_db)):
             "database": "connected"
         }
 
-    except Exception:
+    except SQLAlchemyError:
 
         logger.exception("Database readiness check failed")
 

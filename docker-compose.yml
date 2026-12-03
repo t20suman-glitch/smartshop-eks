@@ -8,7 +8,7 @@ services:
     environment:
       POSTGRES_DB: smartshop
       POSTGRES_USER: smartshop_admin
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
@@ -34,11 +34,17 @@ services:
       DB_PORT: "5432"
       POSTGRES_DB: smartshop
       POSTGRES_USER: smartshop_admin
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+      JWT_SECRET_KEY: "${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}"
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3001/health/ready', timeout=2)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     ports:
       - "127.0.0.1:3001:3001"
     networks:
@@ -56,11 +62,16 @@ services:
       DB_PORT: "5432"
       POSTGRES_DB: smartshop
       POSTGRES_USER: smartshop_admin
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
     depends_on:
       postgres:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3002/health/ready', timeout=2)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     ports:
       - "127.0.0.1:3002:3002"
     networks:
@@ -79,15 +90,19 @@ services:
       PRODUCT_API_URL: http://product-api:3002
       POSTGRES_DB: smartshop
       POSTGRES_USER: smartshop_admin
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+      JWT_SECRET_KEY: "${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}"
     depends_on:
       postgres:
         condition: service_healthy
-      user-api:
-        condition: service_started
       product-api:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3003/health/ready', timeout=2)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     ports:
       - "127.0.0.1:3003:3003"
     networks:
@@ -104,11 +119,11 @@ services:
     restart: unless-stopped
     depends_on:
       user-api:
-        condition: service_started
+        condition: service_healthy
       product-api:
-        condition: service_started
+        condition: service_healthy
       order-api:
-        condition: service_started
+        condition: service_healthy
     ports:
       - "8080:8080"
     healthcheck:

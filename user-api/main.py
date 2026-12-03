@@ -1,4 +1,5 @@
 import logging
+from contextlib import asynccontextmanager
 from dotenv import load_dotenv
 from pathlib import Path
 import os
@@ -6,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import jwt
 from pwdlib import PasswordHash
-from sqlalchemy import select, or_
+from sqlalchemy import select, or_, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from fastapi import FastAPI, HTTPException, Depends
@@ -14,21 +15,27 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 
 from common.observability import setup_observability
-from database import get_db
+from database import Base, engine, get_db
 from sqlalchemy.orm import Session
 from models import User
 
+logger = logging.getLogger(__name__)
 
 # Application configuration
 # Load environment variables from project root
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
-# Application configuration
-app = FastAPI(title="SmartShop User API")
-setup_observability("user-api", app)
 
-logger = logging.getLogger(__name__)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    Base.metadata.create_all(bind=engine)
+    logger.info("User database tables initialized")
+    yield
+
+
+app = FastAPI(title="SmartShop User API", lifespan=lifespan)
+setup_observability("user-api", app)
 
 
 # JWT configuration
@@ -153,8 +160,14 @@ def health_live():
 
 
 @app.get("/health/ready")
-def health_ready():
-    return {"status": "ready"}
+def health_ready(db: Session = Depends(get_db)):
+    try:
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        logger.exception("User database readiness check failed")
+        raise HTTPException(status_code=503, detail="Database unavailable")
+
+    return {"status": "ready", "database": "connected"}
 
 
 # Register user in PostgreSQL

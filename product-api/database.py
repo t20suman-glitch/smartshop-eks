@@ -9,14 +9,21 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 load_dotenv(PROJECT_ROOT / ".env")
 
+POSTGRES_USER = os.getenv("POSTGRES_USER")
+POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD")
+POSTGRES_DB = os.getenv("POSTGRES_DB")
+
+if not all([POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB]):
+    raise RuntimeError("Required PostgreSQL environment variables are missing")
+
 # Database configuration
 DATABASE_URL = URL.create(
     drivername="postgresql+psycopg",
-    username=os.getenv("POSTGRES_USER"),
-    password=os.getenv("POSTGRES_PASSWORD"),
+    username=POSTGRES_USER,
+    password=POSTGRES_PASSWORD,
     host=os.getenv("DB_HOST", "127.0.0.1"),
     port=int(os.getenv("DB_PORT", "5432")),
-    database=os.getenv("POSTGRES_DB"),
+    database=POSTGRES_DB,
 )
 
 # SQLAlchemy engine
