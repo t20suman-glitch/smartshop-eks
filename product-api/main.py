@@ -8,7 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from common.observability import setup_observability
-from database import engine, get_db, Base
+from database import Base, SessionLocal, engine, get_db
 import models
 
 logger = logging.getLogger(__name__)
@@ -17,6 +17,22 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    sample_products = [
+        {"name": "Wireless Headphones", "price": 2499, "stock": 10},
+        {"name": "Smart Watch", "price": 3999, "stock": 8},
+        {"name": "Classic Sneakers", "price": 1999, "stock": 15},
+        {"name": "Travel Backpack", "price": 1499, "stock": 12},
+    ]
+
+    with SessionLocal() as db:
+        if db.query(models.Product).first() is None:
+            db.add_all(
+                models.Product(**product)
+                for product in sample_products
+            )
+            db.commit()
+            logger.info("Inserted %d sample products", len(sample_products))
+
     logger.info("Product database tables initialized")
     yield
 

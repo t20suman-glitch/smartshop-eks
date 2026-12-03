@@ -24,8 +24,9 @@ localhost API ports.
 ## Application flow
 
 - Register at `/register`, then sign in at `/login`.
-- Create products through the Product API before shopping. For example, with
-  PowerShell:
+- On first startup, the Product API adds four sample products if the catalog is
+  empty. They appear on the home and products pages and can be ordered.
+- To add another product, use the Product API. For example, with PowerShell:
 
   ```powershell
   Invoke-RestMethod -Method Post `
