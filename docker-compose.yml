@@ -1,0 +1,129 @@
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16
+    container_name: smartshop-postgres-compose
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: smartshop
+      POSTGRES_USER: smartshop_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - smartshop-network
+
+  # User API
+  user-api:
+    build:
+      context: .
+      dockerfile: user-api/Dockerfile
+    container_name: smartshop-user-api
+    restart: unless-stopped
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      POSTGRES_DB: smartshop
+      POSTGRES_USER: smartshop_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3001:3001"
+    networks:
+      - smartshop-network
+
+  # Product API
+  product-api:
+    build:
+      context: .
+      dockerfile: product-api/Dockerfile
+    container_name: smartshop-product-api
+    restart: unless-stopped
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      POSTGRES_DB: smartshop
+      POSTGRES_USER: smartshop_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3002:3002"
+    networks:
+      - smartshop-network
+
+  # Order API
+  order-api:
+    build:
+      context: .
+      dockerfile: order-api/Dockerfile
+    container_name: smartshop-order-api
+    restart: unless-stopped
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      PRODUCT_API_URL: http://product-api:3002
+      POSTGRES_DB: smartshop
+      POSTGRES_USER: smartshop_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      user-api:
+        condition: service_started
+      product-api:
+        condition: service_started
+    ports:
+      - "127.0.0.1:3003:3003"
+    networks:
+      - smartshop-network
+
+  # React Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+    container_name: smartshop-frontend
+    restart: unless-stopped
+    depends_on:
+      user-api:
+        condition: service_started
+      product-api:
+        condition: service_started
+      order-api:
+        condition: service_started
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - smartshop-network
+
+volumes:
+  postgres_data:
+    name: smartshop-postgres-data
+
+networks:
+  smartshop-network:
+    driver: bridge
+

@@ -1,0 +1,27 @@
+import { Link } from "react-router-dom";
+
+function Register() {
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    alert("Registration API integration is coming next!");
+  };
+
+  return (
+    <div className="auth-container">
+      <form className="auth-card" onSubmit={handleSubmit}>
+        <span className="section-label">JOIN SMARTSHOP</span>
+        <h1>Create Account</h1>
+        <p>Register to enjoy a smarter shopping experience.</p>
+        <label>Full Name</label>
+        <input type="text" placeholder="Your full name" required />
+        <label>Email Address</label>
+        <input type="email" placeholder="you@example.com" required />
+        <label>Password</label>
+        <input type="password" placeholder="Create password" minLength="8" required />
+        <button className="auth-submit">Create Account</button>
+        <p className="auth-footer">Already registered? <Link to="/login">Login</Link></p>
+      </form>
+    </div>
+  );
+}
+export default Register;

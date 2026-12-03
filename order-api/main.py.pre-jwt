@@ -1,0 +1,238 @@
+
+import logging
+import os
+from decimal import Decimal
+from datetime import datetime, timezone
+
+import requests
+from fastapi import FastAPI, HTTPException, Depends
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+from sqlalchemy import text
+
+from common.observability import setup_observability
+from database import get_db
+from models import Order
+
+
+# FastAPI application
+app = FastAPI(title="SmartShop Order API")
+
+# OpenTelemetry observability
+setup_observability("order-api", app)
+
+logger = logging.getLogger(__name__)
+
+
+# Microservice URLs
+# Required environment variables: no localhost fallback
+USER_API = os.environ["USER_API_URL"]
+PRODUCT_API = os.environ["PRODUCT_API_URL"]
+
+
+# Order request schema
+class OrderRequest(BaseModel):
+    user_id: int
+    product_id: int
+    quantity: int = Field(gt=0)
+
+
+# Format database order response
+def order_response(order: Order):
+    return {
+        "order_id": order.id,
+        "user_id": order.user_id,
+        "product_id": order.product_id,
+        "quantity": order.quantity,
+        "total_price": float(order.total_price),
+        "status": order.status,
+        "created_at": order.created_at.isoformat()
+    }
+
+
+# Home endpoint
+@app.get("/")
+def home():
+    logger.info("Order API home endpoint accessed")
+
+    return {
+        "service": "order-api",
+        "message": "Order API is running"
+    }
+
+
+# Liveness probe
+@app.get("/health/live")
+def health_live():
+    return {
+        "status": "alive"
+    }
+
+
+# Readiness probe
+@app.get("/health/ready")
+def health_ready(db: Session = Depends(get_db)):
+    try:
+        db.execute(text("SELECT 1"))
+
+        return {
+            "status": "ready",
+            "database": "connected"
+        }
+
+    except Exception:
+        logger.exception("Database readiness check failed")
+
+        raise HTTPException(
+            status_code=503,
+            detail="Database unavailable"
+        )
+
+
+# Create order
+@app.post("/orders", status_code=201)
+def create_order(
+    order: OrderRequest,
+    db: Session = Depends(get_db)
+):
+
+    # Verify user through User API
+    try:
+        user_response = requests.get(
+            f"{USER_API}/users/{order.user_id}",
+            timeout=5
+        )
+
+    except requests.RequestException:
+        logger.exception("User API unavailable")
+
+        raise HTTPException(
+            status_code=503,
+            detail="User service unavailable"
+        )
+
+    if user_response.status_code == 404:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found"
+        )
+
+    if user_response.status_code != 200:
+        raise HTTPException(
+            status_code=502,
+            detail="User service returned an error"
+        )
+
+    # Verify product through Product API
+    try:
+        product_response = requests.get(
+            f"{PRODUCT_API}/products/{order.product_id}",
+            timeout=5
+        )
+
+    except requests.RequestException:
+        logger.exception("Product API unavailable")
+
+        raise HTTPException(
+            status_code=503,
+            detail="Product service unavailable"
+        )
+
+    if product_response.status_code == 404:
+        raise HTTPException(
+            status_code=404,
+            detail="Product not found"
+        )
+
+    if product_response.status_code != 200:
+        raise HTTPException(
+            status_code=502,
+            detail="Product API returned an error"
+        )
+
+    # Extract product details
+    product = product_response.json()
+
+    # Validate stock
+    if product["stock"] < order.quantity:
+        raise HTTPException(
+            status_code=400,
+            detail="Insufficient product stock"
+        )
+
+    # Calculate total price
+    total_price = (
+        Decimal(str(product["price"])) * order.quantity
+    )
+
+    # Prepare database order
+    new_order = Order(
+        user_id=order.user_id,
+        product_id=order.product_id,
+        quantity=order.quantity,
+        total_price=total_price,
+        status="CREATED",
+        created_at=datetime.now(timezone.utc)
+    )
+
+    # Save order to PostgreSQL
+    try:
+        db.add(new_order)
+        db.commit()
+        db.refresh(new_order)
+
+    except Exception:
+        db.rollback()
+
+        logger.exception("Failed to create order")
+
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to create order"
+        )
+
+    logger.info(
+        "Order created successfully: %s",
+        new_order.id
+    )
+
+    return order_response(new_order)
+
+
+# Get all orders
+@app.get("/orders")
+def get_orders(db: Session = Depends(get_db)):
+
+    orders = (
+        db.query(Order)
+        .order_by(Order.id.desc())
+        .all()
+    )
+
+    return [
+        order_response(order)
+        for order in orders
+    ]
+
+
+# Get order by ID
+@app.get("/orders/{order_id}")
+def get_order(
+    order_id: int,
+    db: Session = Depends(get_db)
+):
+
+    order = (
+        db.query(Order)
+        .filter(Order.id == order_id)
+        .first()
+    )
+
+    if not order:
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found"
+        )
+
+    return order_response(order)
+

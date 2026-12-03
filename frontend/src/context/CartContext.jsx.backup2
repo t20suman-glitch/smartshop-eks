@@ -1,0 +1,52 @@
+import { createContext, useContext, useState } from "react";
+
+const CartContext = createContext();
+
+export function CartProvider({ children }) {
+  const [cart, setCart] = useState([]);
+
+  const addToCart = (product) => {
+    const stock = Number(product.stock ?? 0);
+
+    if (!Number.isFinite(stock) || stock <= 0) {
+      return false;
+    }
+
+    const existing = cart.find((item) => item.id === product.id);
+
+    if (existing && existing.quantity >= stock) {
+      return false;
+    }
+
+    setCart((previous) => {
+      const current = previous.find((item) => item.id === product.id);
+
+      if (current) {
+        return previous.map((item) =>
+          item.id === product.id
+            ? { ...item, quantity: item.quantity + 1 }
+            : item
+        );
+      }
+
+      return [...previous, { ...product, quantity: 1 }];
+    });
+
+    return true;
+  };
+
+  const cartCount = cart.reduce(
+    (total, item) => total + item.quantity,
+    0
+  );
+
+  return (
+    <CartContext.Provider value={{ cart, addToCart, cartCount }}>
+      {children}
+    </CartContext.Provider>
+  );
+}
+
+export function useCart() {
+  return useContext(CartContext);
+}
